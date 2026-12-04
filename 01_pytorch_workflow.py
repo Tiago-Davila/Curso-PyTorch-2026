@@ -15,6 +15,7 @@ print(diccionario)
 
 import torch
 from torch import nn
+import numpy as np
 
 import matplotlib.pyplot as plt
 
@@ -75,13 +76,13 @@ def plot_prediction(train_data= X_train, train_labels=y_train, test_data= X_test
     plt.scatter(test_data, test_labels , c="r", s= 4, label= "Test Data")
 
     if prediction is not None:
-        plt.scatter(test_data, test_labels, c="g", s=4, label="Predictions")
+        plt.scatter(test_data, prediction, c="g", s=4, label="Predictions")
 
     # mostrar la leyenda
     plt.legend(prop={"size":14})
-    plt.show()
+    #plt.show()
 
-plot_prediction()
+
 
 
 ## 2. Contruir el Modelo
@@ -102,7 +103,7 @@ class LinearRegressionModelo(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor: ## x es input data o training data 
         return self.weights * x + self.bias ## usando la formula de regresion lineal 
 
-
+### forward es un metodo base que hereda de la clase nn.Module 
 
 ## Entonces que hace esta clase, empieza con numeros random, mira en el metodo a training data = x para representar mejor los numeros ideales 
 # sirve para que mediante unos parametros random y un bias random, vaya al metodo forward, donde va a calcular mediante la funcion 
@@ -110,4 +111,208 @@ class LinearRegressionModelo(nn.Module):
 # los parametros "conocidos" mediante dos algoritmos principales
 
 #1. Gradient descent (requires_grad=true)
-#2. Backpropagation
+#2. Backpropagation 
+
+
+### Pytorch Building Essentials
+
+## torch.nn contiene todas las cosas para graficos computacionales (red neuronal)
+## torch.nn.Parameter que parametros deberia intenrar y aprender, casi siempre es seteado por la clase padre
+## torch.nn.Module es la clase basica para todas las nn, si la heredas deberias hacer un overwrite de forward()
+## torch.optim donde todos los optimizadores viven, ayudan con los algoritmos
+## def forward() Todos los nn.Modules clases necesitan que sobrescribas este metodo
+
+### Ver que tiene adentro el modelo Pytorch
+# para ver los parametros que tiene adentro
+torch.manual_seed(42)
+
+model_0 = LinearRegressionModelo()
+
+## Mirar los parametros
+print(LinearRegressionModelo.parameters(self=model_0))
+print(list(model_0.parameters()))
+
+## listar parametros nombrados
+
+print(f'Parametros antes del modelo', model_0.state_dict())
+
+## hay que entrenar el modelo hasta que se parezca lo maximo a 
+print (weight, bias)
+
+
+### Para hacer predicciones usamos torch.inferece_mode()
+## para ver el poder de prediccion del modelo tenemos que saber como hace predicciones basandose en y_test  X_test
+#  Cuando pasamos data por nuestro modelo va a correrlo por el metodo forward
+
+## para hacer predicciones tiene que adivinar estos numeros
+print(X_test, y_test)
+with torch.inference_mode():
+    y_preds = model_0(X_test)
+
+print(y_preds)
+
+plot_prediction(prediction=y_preds)
+
+#plt.show()
+
+plot_prediction()
+
+### 3. Entrenar un modelo
+## para poder moverlo de parametros desconocidos o random a que se acerquen mas a nuestros parametros conocidos, para una mejor representacion
+
+### Una de las formas de medir cuanto mal lo hace en predicciones es usar una loss function, mientras mas bajo mejor
+### Optimizer toma el loss del modelo y ajusta los parametros para mejorrar la loss function 
+
+## Para Pytorch necesitamos
+# A training loop
+# A testing loop 
+
+## Setup de una Loss Function
+
+loss_fn = nn.L1Loss()
+
+### Setup de Optimizer
+### lr es igual a learning rate es un hiperparametro, es la cantidad de numeros que va a ajustar el optimizer  
+optimizer = torch.optim.SGD(params=model_0.parameters(), lr=0.01)
+
+### Construir un training y testing loop 
+## Lo que se necesita para un training loop
+# 0. Loop en la data que tenemos
+# 1. Forward pass - data que pasa por el metodo/s forward o Forward propagation para hacer predicciones
+# 2. Calcular el loss (comparar el foward pass predictions )
+# 3. Optimizer zero grad
+# 4. Loss backward - moverse atras en los calculos de la red neuronal, para calcular los gradiantes de cada paramtro con respecto a la loss
+# backpropagation
+# 5. Optimizer step - para ajustar los parametros y la loss (gradiant descent)
+
+# Una epoca es un bucle por la data 
+epochs = 100
+
+#Trackear los diferentes valores
+epoch_contador = []
+loss_values = []
+test_loss_values = []
+
+
+# 0. loop en la data
+for epoch in range (epochs):
+    # Poner el modelo en training mode (default)
+    model_0.train() ## train mode pone todos los parametros que tienen requiereGradient = true to require gradient
+    
+    #1. forward pass
+    y_preds =  model_0(X_train) # a la funcion le paso con lo que quiero entrenar y me va a devolver sus predicciones
+
+    #2. Calcular el loss
+    loss = loss_fn(y_preds, y_train) # para calcular el loss le tengo que pasar las predicciones del modelo, y los resultados que se esperan para saber la diferencia
+    print(f'Loss del modelo ', loss)
+    # 3. Optimizer zero grad
+    optimizer.zero_grad() ## pone el optimizer en zero para comenzar devuelta en cada loop
+
+    # 4. Performar backprop en la loss con respecto a los paramtros del modelo
+    loss.backward() ## 
+
+    # 5. Gradient descent (optimizer)
+
+    optimizer.step() # el optimizer step, lo que busca es bajar los parametros *(optimizandolos) para que esten en el punto mas bajo del loss
+    #Testing
+    model_0.eval() ## turns off distintos setting en el modelo que no son necesarios para testing/eval (dropout/batchnorm layers)
+   
+    with torch.inference_mode(): ## saca el gradient tracking y unas cosas mas que no son necesarias para testing
+#1. se sigue haciendo el forward pass method 
+        y_preds_new = model_0(X_test)
+
+# calcular el loss del test pasandole las nuevas predicciones y los resultados que deberia obtener
+        test_loss = loss_fn(y_preds_new, y_test)
+
+    if epoch % 10 == 0: 
+        epoch_contador.append(epoch)
+        loss_values.append(loss)
+        test_loss_values.append(test_loss)
+        print(f'Metricas de la epoca', epoch, 'Parametros', model_0.state_dict(), 'Loss', loss, 'Test loss', test_loss)
+
+print(f'Parametros despues del training loop', model_0.state_dict())
+
+plot_prediction(prediction=y_preds_new)
+
+plt.show()
+
+plot_prediction()
+
+## Plot de las loss curves
+
+np.array(test_loss_values)
+plt.plot(epoch_contador, np.array(torch.tensor(loss_values).cpu().numpy()), label = "Train loss") ## como los valores de los loss siguen en tensores, los tengo que pasar a un array de numpy en la cpu
+plt.plot(epoch_contador, np.array(torch.tensor(test_loss_values).cpu().numpy()), label = "Test loss")
+plt.title("Training y Test loss curvas")
+plt.ylabel("Loss")
+plt.xlabel("Epochs")
+plt.legend()
+
+plt.show()
+
+plot_prediction()
+
+
+### Guardar un modelo 
+
+## Tres formas para guardar un modelo y cargarlo en pytorch
+
+#1. torch.save() para guardar un objeto de python en pickle format
+#2. torch.load() permite cargar un objeto cargado
+#3. torch.nn.Module.load_state_dict() permite cargar un diccionario de un modelo para saber el estado de sus parametros
+
+
+## para guardar un modelo con path
+
+from pathlib import Path
+MODEL_PATH = Path("models")
+MODEL_PATH.mkdir(parents=True, exist_ok=True)
+
+MODEL_NAME = "modelo_01_pytorch_workflow.pt"
+
+MODEL_SAVE_PATH = MODEL_PATH / MODEL_NAME
+
+print(f"Guardando el modelo en ..", MODEL_SAVE_PATH)
+torch.save(obj=model_0.state_dict(), f=MODEL_SAVE_PATH)
+
+
+### Cargar un modelo de pytorch
+## Guardamos solo el state_dict() del modelo en vez de todo el modelo, entonces creamos una nueva instancia y cargamos el guardado
+
+loaded_model_0 = LinearRegressionModelo()
+
+# Cargar el state_dict() va a cargar el modelo con los nuevo parametros
+
+print(f"Antes de cargar el state_dict()", loaded_model_0.state_dict())
+
+# Directamente puedo usar load state dict y ahi lo cargo con su path
+loaded_model_0.load_state_dict(torch.load(f=MODEL_SAVE_PATH))
+
+print(f"Antes de cargar el state_dict()",loaded_model_0.state_dict())
+
+
+loaded_model_0.eval()
+with torch.inference_mode():
+    loaded_model_preds = loaded_model_0(X_test)
+
+print(f"Predicciones", loaded_model_preds)
+print(y_preds_new==loaded_model_preds)
+
+
+
+## Tambien se puede hacer una clase de esta forma
+
+
+class LinearRegressionModelV2(nn.Module):
+    def __init__(self):
+        super().__init__()
+        ## Usar nn.Linear para crear los parametros del modelo, tambien llamado linear transform, probing layer, fully conected layer - todas implementan la formula de regresion lineal
+        self.linear_layer = nn.Linear(in_features=1, out_features=1)
+
+    def forward(self, x: torch.Tensor):
+        return self.linear_layer(x)
+
+
+torch.manual_seed(42)
+model_1 = LinearRegressionModelV2()
+print(model_1.state_dict())
