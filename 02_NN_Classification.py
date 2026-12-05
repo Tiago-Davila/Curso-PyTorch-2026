@@ -186,7 +186,7 @@ y_pred_labels = torch.round(torch.sigmoid(model_0_seq(X_test.to(device))))
 X_train, y_train = X_train.to(device), y_train.to(device) 
 X_test, y_test = X_test.to(device), y_test.to(device) 
 
-epochs = 100 
+epochs = 10
 
 for epoch in range(epochs):
     model_0_seq.train()
@@ -231,6 +231,218 @@ for epoch in range(epochs):
 ## de las metricas parece que el modelo no aprendio nada, para inspeccionarlo hacemos predicciones y las visualizamos
 # para hacerlo vamos a importar una funcion llamada plot_decision_boundary()
 
-import requests from pathlib
+#import requests from pathlib
 
-### Descargar helper functions
+### Descargar helper functions  
+# vamos a usar requests para descargar el archivo y pathlib para guardar el archivo en el disco
+import requests
+from pathlib import Path
+
+# 1. Descargar el archivo
+if Path("helper_functions.py").is_file():
+    print("helper_functions.py ya existe")
+else:
+    response = requests.get("https://raw.githubusercontent.com/mrdbourke/pytorch-deep-learning/main/helper_functions.py")
+    with open("helper_functions.py", "wb") as f:
+        f.write(response.content)
+
+from helper_functions import plot_predictions, plot_decision_boundary
+
+### Plot decision boundry del modelo 
+
+plt.figure(figsize=(12, 6))
+plt.subplot(1, 2, 1)
+plt.title("Train")
+
+plot_decision_boundary(model_0_seq, X_train, y_train)
+
+
+
+plt.subplot(1, 2, 2)
+plt.title("Test")
+plot_decision_boundary(model_0_seq, X_test, y_test)
+
+
+#plt.show()
+
+
+### Se divide en dos lineas azul y roja que son las predicciones, pero 
+## nosotros necesitamos que sea circular como la data, eso es porque usamos 
+## linear layers 
+
+## Como mejoramos las predicciones del modelo 
+## añadimos mas layers para que tenga mas data
+## añadimos mas hidden units - de 5 a 10
+## Añadir mas epocas 
+## Cambiar la funcion de activacion 
+## cambiar el lr 
+## Cambiar la loss function 
+
+### Estas opciones tienen que ver con la perspectiva del modelo porque 
+### lo afectan directamente, mas que data
+## Y poruqe se pueden cambiar los hiperparametros
+
+## Primero vamos a intentar agregarle mas 
+## hidden units 5 -> 10
+## subir la cantidad de layers que contienen esas hidden units 2 -> 3
+## subir la cantidad de epocas 100 -> 1000 
+
+
+### Esto puede ser algo malo pero bueno, porque en realidad no sabes que de esta
+# tres cosas puede ser la buena que mejora el modelo, se recomienda cambiar 
+# una a la vez
+
+class CircleModelV1(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.layer_1 = nn.Linear(in_features=2, out_features=10)
+        self.layer_2 = nn.Linear(in_features=10, out_features=10)
+        self.layer_3 = nn.Linear(in_features=10, out_features=1)
+
+
+    def forward(self, x):
+        #z = self.layer_1(x) ## z es el acronimo para logits
+        #z = self.layer_2(z)
+        #z = self.layer_3(z)
+        return self.layer_3(self.layer_2(self.layer_1(x))) ### esta forma de escribir la operacion aprovecha 
+    #el aumento de la velocidad donde es posible detras de escenas 
+
+
+model_1 = CircleModelV1().to(device)
+print(model_1.state_dict())
+
+# Crear una loss function y optimizer 
+loss_fn = nn.BCEWithLogitsLoss()
+
+optimizer = torch.optim.SGD(params= model_1.parameters(), lr= 0.1)
+
+
+# escribir un training y testing loop
+
+torch.manual_seed(42)
+torch.cuda.manual_seed(42)
+
+epochs = 1000
+
+X_train, y_train = X_train.to(device), y_train.to(device)
+X_test, y_test = X_test.to(device), y_test.to(device)
+
+for epoch in range(epochs):
+    model_1.train()
+
+    y_logits = model_1(X_train).squeeze()
+    y_pred = torch.round(torch.sigmoid(y_logits))
+
+    loss = loss_fn(y_logits, y_train)
+    acc = accuracy(y_true=y_train, y_pred = y_pred)
+
+    optimizer.zero_grad()
+
+    loss.backward()
+
+    optimizer.step()
+
+    model_1.eval()
+    with torch.inference_mode():
+        test_logits = model_1(X_test).squeeze()
+        test_pred = torch.round(torch.sigmoid(test_logits))
+        acc = accuracy(y_true=y_test, y_pred = test_pred)
+
+
+    if epoch % 100 == 0: 
+        print(f"Epoca {epoch}, Loss {loss}, Acc {acc}, Test Loss {test_loss}, Test acc{test_acc}  ")
+
+
+plt.figure(figsize=(12, 6))
+plt.subplot(1, 2, 1)
+plt.title("Train 2")
+
+plot_decision_boundary(model_1, X_train, y_train)
+
+
+
+plt.subplot(1, 2, 2)
+plt.title("Test 2")
+plot_decision_boundary(model_1, X_test, y_test)
+
+
+plt.show()
+
+
+## Bueno tampoco sirvio para nada, como vemos que es lo que esta mal, capaz la data lineal
+
+### 5.1 Preparar data para saber si el modelo puede tener data lineal
+## una forma de comprobar un problema grande es con uno chico y agregarle complejidad 
+## para ver de que es lo que puede aprender el modelo 
+
+
+weight = 0.7 ## beta
+bias = 0.3 ## e_i
+
+## Crear DATA
+
+start = 0
+end = 1
+step = 0.02
+
+
+X_regression = torch.arange(start, end, step).unsqueeze(dim=1)
+y_regression = weight * X_regression + bias
+
+## Crear train y test splits 
+train_split  = int(0.8 * len(X_regression))
+X_train_reg, y_train_reg = X_regression[: train_split] , y_regression[:train_split] ## aca lo que estoy haciendo es todos los numeros hasta el train split que es el 80% de y e X
+X_test_reg, y_test_reg = X_regression[train_split:] , y_regression[train_split:]
+
+plot_predictions(train_data=X_train_reg,
+                train_labels= y_train_reg,
+                test_data=X_test_reg,
+                test_labels=y_test_reg)
+
+### 5.2 Ajustar el modelo 1 (clasificacion binaria)para tener una linea recta 
+### para modelos lineales tenemos un una feature para una label, para clasificacion dos para una
+
+model_2 = nn.Sequential(nn.Linear(in_features=1, out_features=10), nn.Linear(in_features=10, out_features=10), nn.Linear(in_features=10, out_features=1)).to(device)
+
+## loss y optimizer 
+
+loss_fn= nn.L1Loss() ## regresion 
+optimizer = torch.optim.SGD(model_2.parameters(), lr=0.1)
+## Entrenar el modelo
+
+torch.manual_seed(42)
+torch.cuda.manual_seed(42)
+
+epochs= 1000 
+
+X_train_reg, y_train_reg = X_train_reg.to(device), y_train_reg.to(device)
+X_test_reg, y_test_reg = X_test_reg.to(device), y_test_reg.to(device)
+
+
+for epoch in range(epochs):
+
+    y_pred = model_2(X_train_reg)
+    loss = loss_fn(y_pred, y_train_reg)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+    model_2.eval()
+
+    with torch.inference_mode():
+        test_pred = model_2(X_test_reg)
+        test_loss = loss_fn(test_pred, y_test_reg)
+
+    if epoch % 100 == 0:
+        print(f"Epoca {epoch}, Loss {loss},  Test Loss {test_loss} ")
+
+
+## mostrar la data en grafico 
+
+plot_predictions(train_data=X_train_reg.cpu(),
+                train_labels= y_train_reg.cpu(),
+                test_data=X_test_reg.cpu(),
+                test_labels=y_test_reg.cpu(),
+                predictions=y_preds.cpu())
+
+plt.show()
