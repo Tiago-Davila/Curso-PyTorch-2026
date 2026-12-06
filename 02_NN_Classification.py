@@ -439,10 +439,146 @@ for epoch in range(epochs):
 
 ## mostrar la data en grafico 
 
-plot_predictions(train_data=X_train_reg.cpu(),
-                train_labels= y_train_reg.cpu(),
-                test_data=X_test_reg.cpu(),
-                test_labels=y_test_reg.cpu(),
-                predictions=y_preds.cpu())
+#plot_predictions(train_data=X_train_reg.cpu(),
+#                train_labels= y_train_reg.cpu(),
+#                test_data=X_test_reg.cpu(),
+#                test_labels=y_test_reg.cpu(),
+#                predictions=y_preds.cpu())
 
 plt.show()
+
+
+### Para que nuestro modelo pueda aprender de los patrones tenemos que combinar lineal layers y non lineal layers
+## Lo que faltaba era la non-linearity
+## El modelo podria aprender patrones de una gran cantidad dada de lineas rectas y no lineas rectas
+
+
+### 6.1 Recrear la non-linear data (circulos rojos y azules)
+
+n_samples = 1000
+X, y = make_circles(n_samples, noise=0.03, random_state=42)
+
+plt.scatter(X[:, 0], X[:, 1], c=y, cmap=plt.cm.RdYlBu)
+plt.show()
+
+## poner la data en tensores
+
+X= torch.from_numpy(X).type(torch.float)
+y = torch.from_numpy(y).type(torch.float)
+
+
+## Split into train y test sets
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+print(X_train[:5], y_train[:5])
+
+### 6.2 Construir un modelo con non-linearity 
+
+## Linear = linea recta 
+## non-linear = una linea que no es recta, curva 
+## Redes neonales artificiales son una combinacion de de linear y non-linear functions 
+
+## Contstuir el modelo con non-linear activations
+class CircleModelV2(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.layer_1 = nn.Linear(in_features=2, out_features=10)
+        self.layer_2 = nn.Linear(in_features=10, out_features=10)
+        self.layer_3 = nn.Linear(in_features=10, out_features=1)
+
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        ## Donde se deberian poner las non-linear activation functions
+        ## En el medio
+        return self.layer_3(self.relu(self.layer_2(self.relu(self.layer_1(x)))))
+
+
+model_3 = CircleModelV2().to(device)
+print(model_3)
+
+        
+## Optimizer y loss function 
+
+loss_fn = nn.BCEWithLogitsLoss()
+optimizer = torch.optim.SGD(model_3.parameters(), lr=0.1)
+
+### 6.4 Entrenar un modelo con non-linearity 
+
+
+torch.manual_seed(42)
+torch.cuda.manual_seed(42)
+
+X_train, y_train = X_train.to(device), y_train.to(device)
+X_test, y_test = X_test.to(device), y_test.to(device)
+
+epochs = 1000
+
+for epoch in range(epochs):
+    model_3.train()
+    y_logits = model_3(X_train).squeeze()
+    y_pred = torch.round(torch.sigmoid(y_logits))
+
+    loss = loss_fn(y_logits, y_train)
+    acc = accuracy(y_true=y_train, y_pred=y_pred )
+
+    optimizer.zero_grad()
+
+    loss.backward()
+
+    optimizer.step()
+
+
+    model_3.eval()
+
+    with torch.inference_mode():
+        test_logits = model_3(X_test).squeeze()
+        test_pred = torch.round(torch.sigmoid(test_logits))
+        test_loss = loss_fn(test_logits, y_test)
+
+        test_acc = accuracy(y_true=y_test, y_pred=test_pred)
+
+        if epoch % 100 == 0: 
+                print(f"Epoca {epoch}, Loss {loss}, Acc {acc}, Test Loss {test_loss}, Test acc{test_acc}  ")
+
+
+### 6.4 Evaluar el modelo 
+## hacer predicciones
+
+model_3.eval()
+with torch.inference_mode():
+    y_preds = torch.round(torch.sigmoid(model_3(X_test))).squeeze()
+print(y_preds[:5], y_test[:5])
+
+plt.figure(figsize=(12, 6))
+plt.subplot(1, 2, 1)
+plt.title("Train Modelo 3")
+
+plot_decision_boundary(model_3, X_train, y_train)
+
+
+
+plt.subplot(1, 2, 2)
+plt.title("Test modelo 3")
+plot_decision_boundary(model_3, X_test, y_test)
+
+plt.subplot(2, 2, 2)
+plt.title("Test modelo 2")
+plot_decision_boundary(model_1, X_test, y_test)
+plt.show()
+
+### Replicar Non-liear y linear functions 
+
+A= torch.arange(-10, 10, 1, dtype=float)
+### Es una linea recta 
+## pero como la convertimos en una curva o en una non-linear
+## usando la formula que usa relu que es sacando el maximo de los negativos convirtiendolos a 0 y los numeros normales lo que hace __/ 
+
+## tambien usando sigmoid que hace con un exponencial se haga una curva 
+
+### 8. Poniendo todo de vuelta en un modelo clasificacion multiclase
+### Clasificacion binaria - spam o no spam / fraude o no frade
+### Claseificacion Mulitclase - gato o perro o gallina
+
+## ver archivo 02_NN_Multiclass
