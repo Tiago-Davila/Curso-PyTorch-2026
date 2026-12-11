@@ -8,7 +8,6 @@
 ### torch.utils.data.Dataset - para crear datasets con data 
 ### torch.utils.DataLoader - crea un iterable para cargar la data
 
-
 import torch
 from torch import nn 
 import torchvision 
@@ -142,9 +141,9 @@ device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
 model_0= FashionMNISTModelV0(input_shape=784, #28*28
                              hidden_units=10, 
-                             output_shape=len(class_names))
+                             output_shape=len(class_names)).to(device)
     
-dummy_x = torch.rand(1, 1, 28, 28)
+dummy_x = torch.rand(1, 1, 28, 28).to(device)
 model_0(dummy_x)
 ## muestra los logits pasando por el modelo forward pass 
 
@@ -201,6 +200,7 @@ for epoch in tqdm(range(epochs)):
     ## agregar un loop para loopear por los batches
     for batch, (X, y) in enumerate(train_dataloader):
         model_0.train()
+        X, y = X.to(device), y.to(device)
         ## 1. forward pass
         y_preds = model_0(X)
 
@@ -225,6 +225,7 @@ for epoch in tqdm(range(epochs)):
     model_0.eval()
     with torch.inference_mode():
         for X_test, y_test in test_dataloader:
+            X_test, y_test = X_test.to(device), y_test.to(device)
             ## Forward pass
             test_pred = model_0(X_test)
 
@@ -253,6 +254,8 @@ def eval_model(model: torch.nn.Module, data_loader: torch.utils.data.DataLoader,
     model.eval()
     with torch.inference_mode():
         for X, y in data_loader:
+            ### poner data en en device GPU
+            X, y = X.to(device), y.to(device)
             ## hacer predicciones 
             y_pred = model(X)
             ## acumular loss por batch
@@ -292,11 +295,11 @@ model_1 = FashionMNISTModelV1(input_shape=784, hidden_units=10, output_shape=len
 
 
 loss_fn = nn.CrossEntropyLoss()
-optimizer = torch.optim.SGD(model_0.parameters(), lr=0.1)
+optimizer = torch.optim.SGD(model_1.parameters(), lr=0.1)
 
 ## Crear una funcion para training loop (train step) y testing (test step)
-def train_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader, loss_fn: torch.nn.Module, optimizer : torch.optim.Optimizer, accuraccy, device):
-    ## agregar un loop para loopear por los batches
+def train_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader, loss_fn: torch.nn.Module, optimizer : torch.optim.Optimizer, accuracy_fn, device):
+    train_loss, train_acc = 0, 0
     model.train()
 
     for batch, (X, y) in enumerate(data_loader):
@@ -308,7 +311,7 @@ def train_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader,
         #2.  calcular el loss
         loss = loss_fn(y_preds, y)
         train_loss += loss ### acumular el loss por batch
-        train_acc += accuracy(y_true=y, y_pred=y_preds.argmax(dim=1))
+        train_acc += accuracy_fn(y_true=y, y_pred=y_preds.argmax(dim=1))
         ## 3. optimizer zero grad
         optimizer.zero_grad()
         ##4. backprop
@@ -324,12 +327,13 @@ def train_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader,
     print(f'Train loss', train_loss, 'Train acc', train_acc)
 
     
-def test_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader, loss_fn: torch.nn.Module, optimizer : torch.optim.Optimizer, accuraccy, device):    
+def test_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader, loss_fn: torch.nn.Module, accuracy_fn, device):
     ### Testing
     test_loss, test_acc = 0, 0
-    model_0.eval()
+    model.eval()
     with torch.inference_mode():
         for X_test, y_test in data_loader:
+            X_test, y_test = X_test.to(device), y_test.to(device)
             ## Forward pass
             test_pred = model(X_test)
 
@@ -337,7 +341,7 @@ def test_step(model: torch.nn.Module, data_loader: torch.utils.data.dataloader, 
             test_loss += loss_fn(test_pred, y_test)
 
             ## Calcular el acc acumulado
-            test_acc += accuracy(y_true=y_test, y_pred=test_pred.argmax(dim=1))
+            test_acc += accuracy_fn(y_true=y_test, y_pred=test_pred.argmax(dim=1))
 
         ## Calcular el loss por batch
         test_loss /= len(data_loader)
@@ -357,11 +361,25 @@ train_time_start_on_gpu = timer()
 epochs = 3
 for epoch in tqdm(range(epochs)):
     print(f"Epoch", epoch, '\n-------')
-    train_step(model=model_1, data_loader=train_dataloader, optimizer=optimizer, loss_fn=loss_fn, accuraccy=accuracy, device=device)
-    test_step(model=model_1, data_loader=test_dataloader, optimizer=optimizer, loss_fn=loss_fn, accuraccy=accuracy, device=device)
+    train_step(model=model_1, data_loader=train_dataloader, optimizer=optimizer, loss_fn=loss_fn, accuracy_fn=accuracy, device=device)
+    test_step(model=model_1, data_loader=test_dataloader, loss_fn=loss_fn, accuracy_fn=accuracy, device=device)
 
 
 
 train_time_end_gpu = timer()
 total_train_time_model1 = print_train_time(start=train_time_start_on_gpu, end=train_time_end_gpu, device=device)
+
+### Algunas veces dependiendo de la data, la CPU es mas rapida que la GPU en entrenamiento, esto es porque?
+## 1. Hay que copiarla a la GPU, lo que hace que tarde mas tiempo 
+## 2. El hardware que se usa por lo general tiene mas computo en CPU que GPU
+
+
+
+
+### Evaluar el modelo con un diccionario 
+model_1_RESULTS= eval_model(model=model_1, data_loader=test_dataloader, loss_fn=loss_fn, accuracy=accuracy)
+print(model_1_RESULTS)
+
+
+
 
